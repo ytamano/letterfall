@@ -275,6 +275,7 @@ header {
 #frame {
   position: relative;
   padding: 14px;
+  padding-top: calc(var(--tile) + 18px);
   border-radius: 28px;
   overflow: hidden;
   background: linear-gradient(180deg, rgba(28, 62, 90, 0.95), rgba(14, 32, 52, 0.95));
@@ -329,12 +330,28 @@ header {
   top: 0;
   width: var(--tile);
   height: var(--tile);
-  transition: transform 0.46s cubic-bezier(0.18, 0.8, 0.22, 1);
+  transition: none;
 }
 
-.tile.no-move { transition: none; }
+.tile.no-move { transition: none !important; }
+.tile.falling {
+  transition: transform var(--fall-ms, 400ms) cubic-bezier(0.2, 1.28, 0.36, 1);
+  will-change: transform;
+}
+.tile.dropping {
+  transition: transform var(--drop-ms, 460ms) cubic-bezier(0.18, 1.22, 0.34, 1);
+  will-change: transform;
+}
 .tile.on-path { z-index: 2; }
+.tile.clearing,
 .tile.breaking { z-index: 4; pointer-events: none; }
+.tile.clearing .face {
+  transform: scale(1.1);
+  box-shadow:
+    0 0 0 3px #fff3b0,
+    0 0 18px rgba(255, 214, 110, 0.95),
+    0 calc(var(--tile) * 0.08) 0 #e2a85a;
+}
 
 .face {
   position: absolute;
@@ -463,7 +480,7 @@ header {
   font-size: calc(var(--tile) * 0.2);
 }
 
-.tile.breaking .face { animation: breakFace 0.36s ease forwards; }
+.tile.breaking .face { animation: breakFace 280ms ease forwards; }
 .tile.spin .face { animation: spin 0.38s ease; }
 
 .spark {
@@ -773,8 +790,8 @@ aside h2 {
 }
 
 @keyframes breakFace {
-  40% { transform: scale(1.12) rotate(-8deg); }
-  100% { transform: scale(0.15) rotate(20deg); opacity: 0; }
+  0% { transform: scale(1.1); opacity: 1; }
+  100% { transform: scale(0.15) rotate(14deg); opacity: 0; }
 }
 
 @keyframes spark {
@@ -828,8 +845,8 @@ aside h2 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tile, #barFill, .face { transition: none; }
-  .spark, .floater, .chip, .tile.breaking .face, .tile.spin .face { animation: none; }
+  .tile, .tile.falling, .tile.dropping, #barFill, .face { transition: none; }
+  .spark, .floater, .chip, .tile.breaking .face, .tile.spin .face, .tile.clearing .face { animation: none; }
 }
 
   </style>
@@ -1568,8 +1585,11 @@ const HIGH_KEY = "letterfall.highScore";
 const MUTE_KEY = "letterfall.muted";
 const HOW_KEY = "letterfall.howToSeen";
 
-const BREAK_MS = 380;
-const FALL_MS = 480;
+const CLEAR_HOLD_MS = 90;
+const CLEAR_MS = 280;
+const FALL_MS = 400;
+const DROP_MS = 460;
+const DROP_STAGGER_MS = 32;
 
 const boardEl = document.getElementById("board");
 const tilesEl = document.getElementById("tiles");
@@ -1643,9 +1663,9 @@ function fit() {
   const height = wrapEl.clientHeight - 36;
   if (width < 40 || height < 40) return;
   const gap = width < 520 ? 6 : 8;
-  const tile = Math.max(28, Math.min(104, Math.floor(Math.min(
+  const tile = Math.max(26, Math.min(96, Math.floor(Math.min(
     (width - gap * (COLS - 1)) / COLS,
-    (height - gap * (ROWS - 1)) / ROWS,
+    (height - 36 - gap * (ROWS - 1)) / (ROWS + 1),
   ))));
   const stride = tile + gap;
   document.documentElement.style.setProperty("--tile", `${tile}px`);
@@ -1662,7 +1682,9 @@ function place(el, row, col, instant) {
   const { stride } = metrics();
   if (instant) el.classList.add("no-move");
   else el.classList.remove("no-move");
-  el.style.transform = `translate(${col * stride}px, ${row * stride}px)`;
+  el.dataset.row = String(row);
+  el.dataset.col = String(col);
+  el.style.transform = `translate3d(${col * stride}px, ${row * stride}px, 0)`;
 }
 
 function reposition(instant) {
@@ -1734,7 +1756,9 @@ function drawBoard(fromAbove) {
         const el = tileEls.get(tile.id);
           if (!el) continue;
           el.classList.remove("no-move");
+          el.classList.add("falling");
           place(el, r, c, false);
+          window.setTimeout(() => el.classList.remove("falling"), FALL_MS);
         }
       }
     });
@@ -1999,44 +2023,86 @@ function floatScore(text, col, row) {
   setTimeout(() => el.remove(), 900);
 }
 
+function motionMs(ms) {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms;
+}
+
+// Three separate beats: used tiles vanish, the stack drops, then the new row falls in.
 async function playClear(nextBoard, removed) {
-  for (const info of removed) {
-    const el = tileEls.get(info.id);
-    if (!el) continue;
-    el.classList.add("breaking");
-    el.classList.remove("on-path");
-    burst(info.c, info.r, info.kind);
+  document.documentElement.style.setProperty("--fall-ms", `${FALL_MS}ms`);
+  document.documentElement.style.setProperty("--drop-ms", `${DROP_MS}ms`);
+
+  if (removed.length) {
+    for (const info of removed) {
+      const el = tileEls.get(info.id);
+      if (!el) continue;
+      el.classList.add("clearing");
+    }
+    await wait(motionMs(CLEAR_HOLD_MS));
+    clearPath();
+    for (const info of removed) {
+      const el = tileEls.get(info.id);
+      if (!el) continue;
+      el.classList.add("breaking");
+      el.classList.remove("on-path");
+      burst(info.c, info.r, info.kind);
+    }
+    await wait(motionMs(CLEAR_MS));
+    for (const info of removed) {
+      tileEls.get(info.id)?.remove();
+      tileEls.delete(info.id);
+    }
   }
-  if (removed.length) await wait(BREAK_MS);
-  for (const info of removed) {
-    tileEls.get(info.id)?.remove();
-    tileEls.delete(info.id);
-  }
-  const newcomers = [];
+
+  const falling = [];
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const tile = nextBoard[r][c];
       if (!tile) continue;
-      let el = tileEls.get(tile.id);
-      if (!el) {
-        el = makeTileEl(tile);
-        tilesEl.append(el);
-        tileEls.set(tile.id, el);
-        place(el, tile.enterFrom ?? r, c, true);
-        newcomers.push({ el, r, c });
-      } else {
-        updateTileFace(el, tile);
-        place(el, r, c, false);
-      }
+      const el = tileEls.get(tile.id);
+      if (!el) continue;
+      if (Number(el.dataset.row) === r && Number(el.dataset.col) === c) continue;
+      falling.push({ el, r, c });
     }
   }
-  tilesEl.getBoundingClientRect();
-  await new Promise((resolve) => requestAnimationFrame(resolve));
+  if (falling.length) {
+    for (const item of falling) {
+      item.el.classList.add("falling");
+      item.el.classList.remove("no-move");
+      item.el.style.transitionDelay = "0ms";
+    }
+    falling[0].el.getBoundingClientRect();
+    for (const item of falling) place(item.el, item.r, item.c, false);
+    await wait(motionMs(FALL_MS));
+    for (const item of falling) item.el.classList.remove("falling");
+  }
+
+  const newcomers = [];
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const tile = nextBoard[r][c];
+      if (!tile || tileEls.has(tile.id)) continue;
+      const el = makeTileEl(tile);
+      el.classList.add("no-move");
+      tilesEl.append(el);
+      tileEls.set(tile.id, el);
+      place(el, tile.enterFrom ?? -1, c, true);
+      newcomers.push({ el, r, c });
+    }
+  }
+  if (!newcomers.length) return;
+  newcomers[0].el.getBoundingClientRect();
   for (const item of newcomers) {
+    item.el.style.transitionDelay = `${item.c * DROP_STAGGER_MS}ms`;
     item.el.classList.remove("no-move");
+    item.el.classList.add("dropping");
     place(item.el, item.r, item.c, false);
   }
-  await wait(removed.length || newcomers.length ? FALL_MS : 180);
+  await wait(motionMs(DROP_MS + (COLS - 1) * DROP_STAGGER_MS));
+  for (const item of newcomers) {
+    item.el.style.transitionDelay = "";
+    item.el.classList.remove("dropping");
+  }
 }
 
 function renderLast(word, score) {
@@ -2110,7 +2176,6 @@ async function finishPath() {
   renderLast(outcome.word, outcome.score);
   noteHighScore();
   updateHud();
-  clearPath();
   flash();
   floatScore(`+${outcome.score}`, taken[0].c, taken[0].r);
   if (outcome.removed.some((tile) => tile.kind === "bomb")) playBomb();
