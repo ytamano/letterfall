@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   COLS,
+  DRAG_HIT_RADIUS,
   LETTER_WEIGHTS,
   MIN_FINDABLE_WORDS,
   MIN_LONG_WORDS,
@@ -10,6 +11,7 @@ import {
   START_ROWS,
   applyWord,
   assessBoard,
+  cellFromPoint,
   comboMultiplier,
   countsAsMove,
   dealBoard,
@@ -22,6 +24,7 @@ import {
   mulberry32,
   randomLetter,
   reshuffle,
+  scoreRelaxed,
   scoreWord,
   spell,
   topIsFull,
@@ -362,4 +365,98 @@ test("starting boards offer more words after the frequency and playability pass"
   assert.ok(afterAvg > beforeAvg);
   assert.ok(afterAvg >= MIN_FINDABLE_WORDS);
   assert.equal(playable, boards);
+});
+
+const HIT_TILE = 100;
+const HIT_GAP = 8;
+
+function hitCenter(col, row) {
+  const stride = HIT_TILE + HIT_GAP;
+  return [col * stride + HIT_TILE / 2, row * stride + HIT_TILE / 2];
+}
+
+test("the first tile can be touched anywhere on its square", () => {
+  assert.deepEqual(cellFromPoint(1, 1, HIT_TILE, HIT_GAP), { r: 0, c: 0 });
+  assert.deepEqual(cellFromPoint(HIT_TILE - 0.5, HIT_TILE - 0.5, HIT_TILE, HIT_GAP), { r: 0, c: 0 });
+  const gapPoint = HIT_TILE + HIT_GAP / 2;
+  assert.equal(cellFromPoint(gapPoint, HIT_TILE / 2, HIT_TILE, HIT_GAP), null);
+});
+
+test("a diagonal drag skips orthogonal corners and picks up the diagonal tile", () => {
+  const last = { r: 2, c: 2 };
+  const drag = { last, previous: null };
+  const [sx, sy] = hitCenter(2, 2);
+  const [dx, dy] = hitCenter(3, 3);
+  const seen = new Set();
+  for (let i = 1; i <= 48; i++) {
+    const x = sx + ((dx - sx) * i) / 48;
+    const y = sy + ((dy - sy) * i) / 48;
+    const cell = cellFromPoint(x, y, HIT_TILE, HIT_GAP, drag);
+    if (cell) seen.add(`${cell.r},${cell.c}`);
+  }
+  assert.deepEqual([...seen], ["3,3"]);
+
+  const stride = HIT_TILE + HIT_GAP;
+  const orthoCorner = [3 * stride, 2 * stride + HIT_TILE];
+  assert.equal(cellFromPoint(orthoCorner[0], orthoCorner[1], HIT_TILE, HIT_GAP, drag), null);
+
+  const [ox, oy] = hitCenter(3, 2);
+  const radius = HIT_TILE * DRAG_HIT_RADIUS;
+  const clip = [ox - 4, oy + 32];
+  const clipDist = Math.hypot(clip[0] - ox, clip[1] - oy);
+  assert.ok(clipDist < radius);
+  const fromLastX = clip[0] - sx;
+  const fromLastY = clip[1] - sy;
+  assert.ok(Math.min(Math.abs(fromLastX), Math.abs(fromLastY)) > Math.max(Math.abs(fromLastX), Math.abs(fromLastY)) * 0.3);
+  assert.equal(cellFromPoint(clip[0], clip[1], HIT_TILE, HIT_GAP, drag), null);
+  assert.deepEqual(cellFromPoint(ox, oy, HIT_TILE, HIT_GAP, drag), { r: 2, c: 3 });
+  assert.deepEqual(cellFromPoint(dx, dy, HIT_TILE, HIT_GAP, drag), { r: 3, c: 3 });
+});
+
+test("a straight drag still selects the orthogonal neighbour", () => {
+  const last = { r: 2, c: 2 };
+  const [x, y] = hitCenter(3, 2);
+  assert.deepEqual(cellFromPoint(x, y, HIT_TILE, HIT_GAP, { last, previous: null }), { r: 2, c: 3 });
+});
+
+test("dragging back onto the previous tile undoes even from its corner", () => {
+  const previous = { r: 2, c: 2 };
+  const last = { r: 2, c: 3 };
+  const stride = HIT_TILE + HIT_GAP;
+  const cornerX = 2 * stride + 1;
+  const cornerY = 2 * stride + HIT_TILE - 1;
+  const center = hitCenter(2, 2);
+  assert.ok(Math.hypot(cornerX - center[0], cornerY - center[1]) > HIT_TILE * DRAG_HIT_RADIUS);
+  assert.deepEqual(
+    cellFromPoint(cornerX, cornerY, HIT_TILE, HIT_GAP, { last, previous }),
+    previous,
+  );
+});
+
+test("relaxed deals a full playable board and keeps tiles when a word scores", () => {
+  const board = dealBoard(mulberry32(21), 1, ids(), dictionary, 8, ROWS);
+  assert.equal(board.flat().filter(Boolean).length, ROWS * COLS);
+  const report = assessBoard(board, dictionary, false, 8);
+  assert.ok(report.words >= MIN_FINDABLE_WORDS, `words ${report.words}`);
+  assert.ok(report.longWords >= MIN_LONG_WORDS);
+  assert.equal(report.playable, true);
+  const path = [
+    { r: 4, c: 0 },
+    { r: 4, c: 1 },
+    { r: 4, c: 2 },
+  ];
+  board[4][0] = tile("c", "C");
+  board[4][1] = tile("a", "A");
+  board[4][2] = tile("t", "T");
+  const before = board.map((row) => row.map((cell) => cell && cell.id));
+  const scored = scoreRelaxed(board, path, new Set(["CAT"]), false);
+  assert.equal(scored.status, "ok");
+  assert.equal(scored.word, "CAT");
+  assert.equal(scored.score, 15);
+  assert.equal(scored.board, board);
+  assert.deepEqual(board.map((row) => row.map((cell) => cell && cell.id)), before);
+  const again = scoreRelaxed(board, path, new Set(["CAT"]), true);
+  assert.equal(again.status, "repeat");
+  assert.equal(again.score, 0);
+  assert.equal(again.board, board);
 });

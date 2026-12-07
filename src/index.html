@@ -87,8 +87,29 @@
   <div id="pauseOverlay" class="modal-back" hidden>
     <div class="modal pause-card">
       <h2>Paused</h2>
-      <p>The next row waits until you resume.</p>
+      <p id="pauseCopy">The next row waits until you resume.</p>
+      <div class="pause-modes" role="group" aria-label="Mode">
+        <button id="modeClassic" type="button" aria-pressed="true">Classic</button>
+        <button id="modeRelaxed" type="button" aria-pressed="false">Relaxed</button>
+      </div>
       <button id="resume" type="button" class="primary">Resume</button>
+    </div>
+  </div>
+
+  <div id="startScreen" class="modal-back" hidden>
+    <div class="modal start-card">
+      <h2>Letterfall</h2>
+      <p>Swipe neighboring letters to spell words. Diagonals count. Drag back onto the previous tile to undo.</p>
+      <div class="mode-choices">
+        <button id="startClassic" type="button" class="mode-choice">
+          <b>Classic</b>
+          <small>Rows fall on a timer. Clear words before the top fills.</small>
+        </button>
+        <button id="startRelaxed" type="button" class="mode-choice">
+          <b>Relaxed</b>
+          <small>A full board. Find as many words as you can. Tiles stay, and each word scores once.</small>
+        </button>
+      </div>
     </div>
   </div>
 

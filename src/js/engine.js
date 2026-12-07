@@ -4,6 +4,11 @@
 export const COLS = 6;
 export const ROWS = 8;
 export const START_ROWS = 4;
+// During a drag, a new tile counts only when the pointer is this close to its
+// center, as a fraction of the tile size. The corners of the square stay
+// outside the circle, so a diagonal swipe can pass them without grabbing the
+// tile beside the path. 0.38 sits in the 35–40% range.
+export const DRAG_HIT_RADIUS = 0.38;
 // Special tiles, combos, levels, and shuffle stay in the code and stay off.
 export const SPECIALS = false;
 export const SHUFFLE_COST = 80;
@@ -160,6 +165,76 @@ export function isAdjacent(a, b) {
   return dr <= 1 && dc <= 1 && dr + dc > 0;
 }
 
+function cellCenter(col, row, tile, gap) {
+  const stride = tile + gap;
+  return [col * stride + tile / 2, row * stride + tile / 2];
+}
+
+function squareCell(localX, localY, tile, gap) {
+  const stride = tile + gap;
+  if (stride <= 0 || tile <= 0) return null;
+  const col = Math.floor(localX / stride);
+  const row = Math.floor(localY / stride);
+  if (!inBounds(row, col)) return null;
+  const insideX = localX - col * stride;
+  const insideY = localY - row * stride;
+  if (insideX < 0 || insideY < 0 || insideX > tile || insideY > tile) return null;
+  return { r: row, c: col };
+}
+
+// First contact (`drag` omitted) uses the whole square. A drag only picks a
+// new tile near its center. A clearly diagonal move will not take an
+// orthogonal neighbour whose circle it happens to clip. Dragging back onto
+// the previous tile still uses the whole square, so undo does not require
+// hitting that center again.
+export function cellFromPoint(localX, localY, tile, gap, drag = null) {
+  const square = squareCell(localX, localY, tile, gap);
+  if (!drag) return square;
+  if (drag.previous && square && square.r === drag.previous.r && square.c === drag.previous.c) {
+    return { r: square.r, c: square.c };
+  }
+  const radius = tile * DRAG_HIT_RADIUS;
+  const stride = tile + gap;
+  const col = Math.floor(localX / stride);
+  const row = Math.floor(localY / stride);
+  const hits = [];
+  for (let r = row - 1; r <= row + 1; r++) {
+    for (let c = col - 1; c <= col + 1; c++) {
+      if (!inBounds(r, c)) continue;
+      const [cx, cy] = cellCenter(c, r, tile, gap);
+      const dist = Math.hypot(localX - cx, localY - cy);
+      if (dist <= radius) hits.push({ r, c, dist });
+    }
+  }
+  const last = drag.last;
+  if (!last) {
+    if (!hits.length) return null;
+    hits.sort((a, b) => a.dist - b.dist);
+    return { r: hits[0].r, c: hits[0].c };
+  }
+  const selectable = hits.filter((hit) => isAdjacent(last, hit));
+  if (!selectable.length) return null;
+  const [lx, ly] = cellCenter(last.c, last.r, tile, gap);
+  const dx = localX - lx;
+  const dy = localY - ly;
+  const adx = Math.abs(dx);
+  const ady = Math.abs(dy);
+  // 0.3 is about 17° off an axis. A straight neighbour's hit circle can still
+  // be clipped from a diagonal approach (the tangent is steeper than this on
+  // a normal gap), and that clip should not win over the diagonal tile.
+  const diagonal = adx > tile * 0.12 && ady > tile * 0.12 && Math.min(adx, ady) > Math.max(adx, ady) * 0.3;
+  if (diagonal) {
+    const diag = selectable.filter((hit) => hit.r !== last.r && hit.c !== last.c);
+    if (!diag.length) return null;
+    diag.sort((a, b) => a.dist - b.dist);
+    return { r: diag[0].r, c: diag[0].c };
+  }
+  const ortho = selectable.filter((hit) => hit.r === last.r || hit.c === last.c);
+  const pool = ortho.length ? ortho : selectable;
+  pool.sort((a, b) => a.dist - b.dist);
+  return { r: pool[0].r, c: pool[0].c };
+}
+
 function inBounds(r, c) {
   return r >= 0 && c >= 0 && r < ROWS && c < COLS;
 }
@@ -241,8 +316,8 @@ function tileExtra(tile) {
 // `early` stops once the playability floor is met.
 const reportCache = new WeakMap();
 
-export function assessBoard(board, dict, early = false) {
-  if (!early) {
+export function assessBoard(board, dict, early = false, maxTiles = SEARCH_TILES) {
+  if (!early && maxTiles === SEARCH_TILES) {
     const cached = reportCache.get(board);
     if (cached) return cached;
   }
@@ -262,7 +337,7 @@ export function assessBoard(board, dict, early = false) {
   function dfs(r, c, node, tiles, word) {
     if (node.end) consider(word);
     if (found.size >= stopWords && longWords >= stopLong) return true;
-    if (tiles >= SEARCH_TILES) return false;
+    if (tiles >= maxTiles) return false;
     for (let d = 0; d < DIRS.length; d++) {
       const nr = r + DIRS[d][0];
       const nc = c + DIRS[d][1];
@@ -307,7 +382,7 @@ export function assessBoard(board, dict, early = false) {
       && !faults.rareClump
       && !faults.vowelDesert,
   };
-  if (!early) reportCache.set(board, report);
+  if (!early && maxTiles === SEARCH_TILES) reportCache.set(board, report);
   return report;
 }
 
@@ -502,9 +577,10 @@ export function findShortWord(board, dict) {
   return null;
 }
 
-export function fillBoard(rng, level, nextId) {
+export function fillBoard(rng, level, nextId, rows = START_ROWS) {
   const board = emptyBoard();
-  for (let r = ROWS - START_ROWS; r < ROWS; r++) {
+  const count = Math.max(0, Math.min(ROWS, rows));
+  for (let r = ROWS - count; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) board[r][c] = createTile(rng, level, nextId);
   }
   return board;
@@ -519,8 +595,8 @@ function retile(board, rng) {
   }
 }
 
-export function dealBoard(rng, level, nextId, dict, attempts = 6) {
-  const board = fillBoard(rng, level, nextId);
+export function dealBoard(rng, level, nextId, dict, attempts = 6, rows = START_ROWS) {
+  const board = fillBoard(rng, level, nextId, rows);
   if (!dict) return board;
   for (let i = 0; i < attempts; i++) {
     if (i > 0) retile(board, rng);
@@ -661,4 +737,15 @@ export function applyWord(board, path, dict, combo, level, rng, nextId) {
     removed,
     cracked,
   };
+}
+
+// Relaxed scoring leaves the board untouched. `alreadyFound` is true when
+// this exact word was already counted on the current board.
+export function scoreRelaxed(board, path, dict, alreadyFound) {
+  const outcome = applyWord(board, path, dict, 0, 1, () => 0, () => "relaxed");
+  if (outcome.status !== "ok") return { ...outcome, board };
+  if (alreadyFound) {
+    return { ...outcome, status: "repeat", score: 0, board, removed: [], cracked: [] };
+  }
+  return { ...outcome, board, removed: [], cracked: [] };
 }

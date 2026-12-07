@@ -718,8 +718,68 @@ body.simple .stat:has(#moves),
 body.simple #shuffle,
 body.simple .bar,
 body.simple .combo,
-body.simple #levelName {
+body.simple:not(.relaxed) #levelName {
   display: none !important;
+}
+
+body.relaxed #dropBar { display: none; }
+
+.tile.kept .face {
+  box-shadow: 0 0 0 3px #ffb703, 0 10px 18px rgba(0, 0, 0, 0.28);
+}
+
+.mode-choices {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.mode-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 18px;
+  text-align: left;
+  white-space: normal;
+}
+
+.mode-choice b {
+  font-family: Fredoka, sans-serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.mode-choice small {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.35;
+  opacity: 0.9;
+}
+
+.mode-choice:first-child {
+  background: linear-gradient(180deg, #ffe08a, #ffb703);
+  color: #3a2500;
+  box-shadow: 0 4px 0 #b07d00;
+}
+
+.pause-modes {
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 14px;
+}
+
+.pause-modes button {
+  flex: 1;
+}
+
+.pause-modes button[aria-pressed="true"] {
+  background: linear-gradient(180deg, #ffe08a, #ffb703);
+  color: #3a2500;
+  box-shadow: 0 4px 0 #b07d00;
 }
 
 .pause-card .primary {
@@ -1022,8 +1082,29 @@ body.simple #levelName {
   <div id="pauseOverlay" class="modal-back" hidden>
     <div class="modal pause-card">
       <h2>Paused</h2>
-      <p>The next row waits until you resume.</p>
+      <p id="pauseCopy">The next row waits until you resume.</p>
+      <div class="pause-modes" role="group" aria-label="Mode">
+        <button id="modeClassic" type="button" aria-pressed="true">Classic</button>
+        <button id="modeRelaxed" type="button" aria-pressed="false">Relaxed</button>
+      </div>
       <button id="resume" type="button" class="primary">Resume</button>
+    </div>
+  </div>
+
+  <div id="startScreen" class="modal-back" hidden>
+    <div class="modal start-card">
+      <h2>Letterfall</h2>
+      <p>Swipe neighboring letters to spell words. Diagonals count. Drag back onto the previous tile to undo.</p>
+      <div class="mode-choices">
+        <button id="startClassic" type="button" class="mode-choice">
+          <b>Classic</b>
+          <small>Rows fall on a timer. Clear words before the top fills.</small>
+        </button>
+        <button id="startRelaxed" type="button" class="mode-choice">
+          <b>Relaxed</b>
+          <small>A full board. Find as many words as you can. Tiles stay, and each word scores once.</small>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -1053,6 +1134,11 @@ const LETTERFALL_WORD_TEXT = "AAH\nAAHED\nAAHING\nAAHS\nAAL\nAALII\nAALIIS\nAALS
 const COLS = 6;
 const ROWS = 8;
 const START_ROWS = 4;
+// During a drag, a new tile counts only when the pointer is this close to its
+// center, as a fraction of the tile size. The corners of the square stay
+// outside the circle, so a diagonal swipe can pass them without grabbing the
+// tile beside the path. 0.38 sits in the 35–40% range.
+const DRAG_HIT_RADIUS = 0.38;
 // Special tiles, combos, levels, and shuffle stay in the code and stay off.
 const SPECIALS = false;
 const SHUFFLE_COST = 80;
@@ -1209,6 +1295,76 @@ function isAdjacent(a, b) {
   return dr <= 1 && dc <= 1 && dr + dc > 0;
 }
 
+function cellCenter(col, row, tile, gap) {
+  const stride = tile + gap;
+  return [col * stride + tile / 2, row * stride + tile / 2];
+}
+
+function squareCell(localX, localY, tile, gap) {
+  const stride = tile + gap;
+  if (stride <= 0 || tile <= 0) return null;
+  const col = Math.floor(localX / stride);
+  const row = Math.floor(localY / stride);
+  if (!inBounds(row, col)) return null;
+  const insideX = localX - col * stride;
+  const insideY = localY - row * stride;
+  if (insideX < 0 || insideY < 0 || insideX > tile || insideY > tile) return null;
+  return { r: row, c: col };
+}
+
+// First contact (`drag` omitted) uses the whole square. A drag only picks a
+// new tile near its center. A clearly diagonal move will not take an
+// orthogonal neighbour whose circle it happens to clip. Dragging back onto
+// the previous tile still uses the whole square, so undo does not require
+// hitting that center again.
+function cellFromPoint(localX, localY, tile, gap, drag = null) {
+  const square = squareCell(localX, localY, tile, gap);
+  if (!drag) return square;
+  if (drag.previous && square && square.r === drag.previous.r && square.c === drag.previous.c) {
+    return { r: square.r, c: square.c };
+  }
+  const radius = tile * DRAG_HIT_RADIUS;
+  const stride = tile + gap;
+  const col = Math.floor(localX / stride);
+  const row = Math.floor(localY / stride);
+  const hits = [];
+  for (let r = row - 1; r <= row + 1; r++) {
+    for (let c = col - 1; c <= col + 1; c++) {
+      if (!inBounds(r, c)) continue;
+      const [cx, cy] = cellCenter(c, r, tile, gap);
+      const dist = Math.hypot(localX - cx, localY - cy);
+      if (dist <= radius) hits.push({ r, c, dist });
+    }
+  }
+  const last = drag.last;
+  if (!last) {
+    if (!hits.length) return null;
+    hits.sort((a, b) => a.dist - b.dist);
+    return { r: hits[0].r, c: hits[0].c };
+  }
+  const selectable = hits.filter((hit) => isAdjacent(last, hit));
+  if (!selectable.length) return null;
+  const [lx, ly] = cellCenter(last.c, last.r, tile, gap);
+  const dx = localX - lx;
+  const dy = localY - ly;
+  const adx = Math.abs(dx);
+  const ady = Math.abs(dy);
+  // 0.3 is about 17° off an axis. A straight neighbour's hit circle can still
+  // be clipped from a diagonal approach (the tangent is steeper than this on
+  // a normal gap), and that clip should not win over the diagonal tile.
+  const diagonal = adx > tile * 0.12 && ady > tile * 0.12 && Math.min(adx, ady) > Math.max(adx, ady) * 0.3;
+  if (diagonal) {
+    const diag = selectable.filter((hit) => hit.r !== last.r && hit.c !== last.c);
+    if (!diag.length) return null;
+    diag.sort((a, b) => a.dist - b.dist);
+    return { r: diag[0].r, c: diag[0].c };
+  }
+  const ortho = selectable.filter((hit) => hit.r === last.r || hit.c === last.c);
+  const pool = ortho.length ? ortho : selectable;
+  pool.sort((a, b) => a.dist - b.dist);
+  return { r: pool[0].r, c: pool[0].c };
+}
+
 function inBounds(r, c) {
   return r >= 0 && c >= 0 && r < ROWS && c < COLS;
 }
@@ -1290,8 +1446,8 @@ function tileExtra(tile) {
 // `early` stops once the playability floor is met.
 const reportCache = new WeakMap();
 
-function assessBoard(board, dict, early = false) {
-  if (!early) {
+function assessBoard(board, dict, early = false, maxTiles = SEARCH_TILES) {
+  if (!early && maxTiles === SEARCH_TILES) {
     const cached = reportCache.get(board);
     if (cached) return cached;
   }
@@ -1311,7 +1467,7 @@ function assessBoard(board, dict, early = false) {
   function dfs(r, c, node, tiles, word) {
     if (node.end) consider(word);
     if (found.size >= stopWords && longWords >= stopLong) return true;
-    if (tiles >= SEARCH_TILES) return false;
+    if (tiles >= maxTiles) return false;
     for (let d = 0; d < DIRS.length; d++) {
       const nr = r + DIRS[d][0];
       const nc = c + DIRS[d][1];
@@ -1356,7 +1512,7 @@ function assessBoard(board, dict, early = false) {
       && !faults.rareClump
       && !faults.vowelDesert,
   };
-  if (!early) reportCache.set(board, report);
+  if (!early && maxTiles === SEARCH_TILES) reportCache.set(board, report);
   return report;
 }
 
@@ -1551,9 +1707,10 @@ function findShortWord(board, dict) {
   return null;
 }
 
-function fillBoard(rng, level, nextId) {
+function fillBoard(rng, level, nextId, rows = START_ROWS) {
   const board = emptyBoard();
-  for (let r = ROWS - START_ROWS; r < ROWS; r++) {
+  const count = Math.max(0, Math.min(ROWS, rows));
+  for (let r = ROWS - count; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) board[r][c] = createTile(rng, level, nextId);
   }
   return board;
@@ -1568,8 +1725,8 @@ function retile(board, rng) {
   }
 }
 
-function dealBoard(rng, level, nextId, dict, attempts = 6) {
-  const board = fillBoard(rng, level, nextId);
+function dealBoard(rng, level, nextId, dict, attempts = 6, rows = START_ROWS) {
+  const board = fillBoard(rng, level, nextId, rows);
   if (!dict) return board;
   for (let i = 0; i < attempts; i++) {
     if (i > 0) retile(board, rng);
@@ -1712,9 +1869,21 @@ function applyWord(board, path, dict, combo, level, rng, nextId) {
   };
 }
 
+// Relaxed scoring leaves the board untouched. `alreadyFound` is true when
+// this exact word was already counted on the current board.
+function scoreRelaxed(board, path, dict, alreadyFound) {
+  const outcome = applyWord(board, path, dict, 0, 1, () => 0, () => "relaxed");
+  if (outcome.status !== "ok") return { ...outcome, board };
+  if (alreadyFound) {
+    return { ...outcome, status: "repeat", score: 0, board, removed: [], cracked: [] };
+  }
+  return { ...outcome, board, removed: [], cracked: [] };
+}
+
 if (!SPECIALS) document.body.classList.add("simple");
 
 const HIGH_KEY = "letterfall.highScore";
+const RELAXED_HIGH_KEY = "letterfall.highScore.relaxed";
 const MUTE_KEY = "letterfall.muted";
 const HOW_KEY = "letterfall.howToSeen.v2";
 
@@ -1736,6 +1905,7 @@ const loaderEl = document.getElementById("loader");
 
 const tileEls = new Map();
 const state = {
+  mode: "classic",
   board: null,
   dict: new Set(),
   level: 1,
@@ -1779,6 +1949,14 @@ function storageSet(key, value) {
   try { localStorage.setItem(key, value); } catch { /* private mode */ }
 }
 
+function highKey() {
+  return state.mode === "relaxed" ? RELAXED_HIGH_KEY : HIGH_KEY;
+}
+
+function loadHigh() {
+  state.high = Number(storageGet(highKey()) || 0) || 0;
+}
+
 function nextId() {
   return `t${state.nextSerial++}`;
 }
@@ -1791,7 +1969,7 @@ function noteHighScore() {
   const total = totalScore();
   if (total > state.high) {
     state.high = total;
-    storageSet(HIGH_KEY, String(total));
+    storageSet(highKey(), String(total));
   }
   return total;
 }
@@ -1920,7 +2098,20 @@ function updateHud() {
   const cfg = levelConfig(state.level);
   document.getElementById("level").textContent = String(state.level);
   const levelName = document.getElementById("levelName");
-  if (levelName) levelName.textContent = SPECIALS ? cfg.name : "Don't fill the top";
+  const available = document.getElementById("available");
+  const availableLabel = available?.parentElement.querySelector("span");
+  if (state.mode === "relaxed" && state.board && state.dict.size > 1000) {
+    const total = assessBoard(state.board, state.dict, false, 8).words;
+    if (levelName) levelName.textContent = `Found ${state.found.length} / ${total}`;
+    if (available) available.textContent = `${state.found.length} / ${total}`;
+    if (availableLabel) availableLabel.textContent = "Found";
+  } else {
+    if (levelName) levelName.textContent = SPECIALS ? cfg.name : "Don't fill the top";
+    if (available && state.board && state.dict.size > 1000) {
+      available.textContent = String(assessBoard(state.board, state.dict).words);
+    }
+    if (availableLabel) availableLabel.textContent = "On the board";
+  }
   document.getElementById("score").textContent = String(totalScore());
   document.getElementById("moves").textContent = String(state.moves);
   document.getElementById("best").textContent = String(state.high);
@@ -1932,10 +2123,6 @@ function updateHud() {
   bar.setAttribute("aria-valuemax", String(cfg.target));
   bar.setAttribute("aria-valuenow", String(state.levelScore));
   bar.setAttribute("aria-label", `${state.levelScore} of ${cfg.target} points this level`);
-  const available = document.getElementById("available");
-  if (available && state.board && state.dict.size > 1000) {
-    available.textContent = String(assessBoard(state.board, state.dict).words);
-  }
   const comboEl = document.getElementById("combo");
   if (!SPECIALS) comboEl.hidden = true;
   else if (state.combo > 0) {
@@ -1983,18 +2170,17 @@ function flash() {
   setTimeout(() => frameEl.classList.remove("flash"), 280);
 }
 
-function cellAt(x, y) {
+function cellAt(x, y, drag) {
   const rect = boardEl.getBoundingClientRect();
-  const { tile, stride } = metrics();
-  const localX = x - rect.left;
-  const localY = y - rect.top;
-  const col = Math.floor(localX / stride);
-  const row = Math.floor(localY / stride);
-  if (row < 0 || col < 0 || row >= ROWS || col >= COLS) return null;
-  const insideX = localX - col * stride;
-  const insideY = localY - row * stride;
-  if (insideX > tile || insideY > tile) return null;
-  return { r: row, c: col };
+  const { tile, gap } = metrics();
+  return cellFromPoint(x - rect.left, y - rect.top, tile, gap, drag);
+}
+
+function dragContext() {
+  return {
+    last: path[path.length - 1] || null,
+    previous: path.length >= 2 ? path[path.length - 2] : null,
+  };
 }
 
 function centerOf(col, row) {
@@ -2065,19 +2251,27 @@ function clearPath() {
 
 function sample(x0, y0, x1, y1) {
   const dist = Math.hypot(x1 - x0, y1 - y0);
-  const step = Math.max(8, metrics().tile / 3);
+  const step = Math.max(6, metrics().tile * DRAG_HIT_RADIUS * 0.45);
   const count = Math.max(1, Math.ceil(dist / step));
-  const cells = [];
+  let changed = false;
   let prev = "";
   for (let i = 1; i <= count; i++) {
-    const cell = cellAt(x0 + ((x1 - x0) * i) / count, y0 + ((y1 - y0) * i) / count);
+    const cell = cellAt(
+      x0 + ((x1 - x0) * i) / count,
+      y0 + ((y1 - y0) * i) / count,
+      dragContext(),
+    );
     if (!cell) continue;
     const key = `${cell.r},${cell.c}`;
     if (key === prev) continue;
     prev = key;
-    cells.push(cell);
+    if (extendPath(cell)) {
+      changed = true;
+      const last = path[path.length - 1];
+      prev = last ? `${last.r},${last.c}` : "";
+    }
   }
-  return cells;
+  return changed;
 }
 
 function extendPath(cell) {
@@ -2098,13 +2292,14 @@ function extendPath(cell) {
 }
 
 function inputBlocked() {
-  return state.locked || state.pausedByUser || state.over || !modalEl.hidden || !state.board;
+  const start = document.getElementById("startScreen");
+  return state.locked || state.pausedByUser || state.over || !modalEl.hidden || !state.board || (start && !start.hidden);
 }
 
 function onDown(event) {
   if (event.button !== undefined && event.button !== 0) return;
   if (inputBlocked()) return;
-  const cell = cellAt(event.clientX, event.clientY);
+  const cell = cellAt(event.clientX, event.clientY, null);
   if (!cell || !state.board[cell.r][cell.c]) return;
   event.preventDefault();
   gesture += 1;
@@ -2121,11 +2316,9 @@ function onDown(event) {
 function onMove(event) {
   if (!dragging) return;
   event.preventDefault();
-  const cells = sample(lastX, lastY, event.clientX, event.clientY);
+  const changed = sample(lastX, lastY, event.clientX, event.clientY);
   lastX = event.clientX;
   lastY = event.clientY;
-  let changed = false;
-  for (const cell of cells) changed = extendPath(cell) || changed;
   if (changed) {
     renderPath();
     playSelect(path.length);
@@ -2274,15 +2467,18 @@ async function finishPath() {
     flushDrop();
     return;
   }
-  const outcome = applyWord(
-    state.board,
-    taken,
-    state.dict,
-    state.combo,
-    state.level,
-    state.rng,
-    nextId,
-  );
+  const spelled = spell(taken.map((cell) => state.board[cell.r]?.[cell.c]).filter(Boolean));
+  const outcome = state.mode === "relaxed"
+    ? scoreRelaxed(state.board, taken, state.dict, state.found.some((entry) => entry.word === spelled))
+    : applyWord(
+      state.board,
+      taken,
+      state.dict,
+      state.combo,
+      state.level,
+      state.rng,
+      nextId,
+    );
   if (outcome.status === "empty" || outcome.status === "badpath") {
     clearPath();
     flushDrop();
@@ -2318,6 +2514,44 @@ async function finishPath() {
     updateHud();
     if (SPECIALS && state.moves <= 0) gameOver();
     else flushDrop();
+    return;
+  }
+  if (outcome.status === "repeat") {
+    state.locked = true;
+    renderPath("bad");
+    feedback("Already found");
+    shake();
+    playBad();
+    updateHud();
+    await wait(320);
+    if (gesture === gestureAtRelease) clearPath();
+    state.locked = false;
+    updateHud();
+    return;
+  }
+
+  if (state.mode === "relaxed") {
+    state.locked = true;
+    state.levelScore += outcome.score;
+    state.found.unshift({ word: outcome.word, score: outcome.score });
+    renderLast(outcome.word, outcome.score);
+    noteHighScore();
+    updateHud();
+    flash();
+    floatScore(`+${outcome.score}`, taken[0].c, taken[0].r);
+    playClearSound(outcome.word.length);
+    for (const cell of taken) {
+      const tile = state.board[cell.r]?.[cell.c];
+      tileEls.get(tile?.id)?.classList.add("kept");
+    }
+    await wait(320);
+    for (const cell of taken) {
+      const tile = state.board[cell.r]?.[cell.c];
+      tileEls.get(tile?.id)?.classList.remove("kept");
+    }
+    if (gesture === gestureAtRelease) clearPath();
+    state.locked = false;
+    updateHud();
     return;
   }
 
@@ -2388,7 +2622,8 @@ function startLevel(level, fresh) {
   state.running = false;
   state.dropSpan = dropIntervalMs(0);
   state.nextDropAt = state.dropSpan;
-  state.board = dealBoard(state.rng, level, nextId, state.dict);
+  const rows = state.mode === "relaxed" ? ROWS : START_ROWS;
+  state.board = dealBoard(state.rng, level, nextId, state.dict, state.mode === "relaxed" ? 8 : 6, rows);
   renderLast("", 0);
   clearPath();
   drawBoard(true);
@@ -2430,11 +2665,10 @@ function howToBody() {
   const wrap = document.createElement("div");
   wrap.innerHTML = `
     <ul class="rules">
-      <li>Drag through neighboring letters, diagonals included. A tile can be used once. Drag back onto the previous tile to undo.</li>
-      <li>Release on a real word of 3 or more letters. Those tiles shatter, then the tiles above fall into the gaps.</li>
-      <li>A new row drops on a timer. The bar above the board drains until it falls. The gap starts at 11 seconds and tightens to 3 seconds over 4 minutes.</li>
-      <li>Submitting a word does not drop a row. If a row comes due while you are still swiping, it waits until you let go.</li>
-      <li>Pause freezes the timer. Leaving the page pauses too. When the top row fills up, the game ends.</li>
+      <li>Drag through neighboring letters, diagonals included. Aim through the middle of each tile. A tile can be used once. Drag back onto the previous tile to undo.</li>
+      <li>Classic: release on a real word of 3 or more letters. Those tiles shatter, then the tiles above fall into the gaps. A new row drops on a timer, from 11 seconds down to 3. The top row filling ends the game.</li>
+      <li>Relaxed: the whole board is filled. Words stay on the board, each word scores once, and there is no timer. New board deals again.</li>
+      <li>Pause freezes Classic. The menu there switches modes. Leaving the page pauses too.</li>
     </ul>
     <p>Letters follow English frequency, and Qu is one tile. Longer words score much more. Your best score stays on this device.</p>
   `;
@@ -2534,14 +2768,17 @@ function restart() {
     startLevel(1, true);
     return;
   }
+  const relaxed = state.mode === "relaxed";
   const body = document.createElement("p");
-  body.textContent = "This run ends. Your best score on this device is already saved.";
+  body.textContent = relaxed
+    ? "Deal a new board? Your best Relaxed score is already saved."
+    : "This run ends. Your best score on this device is already saved.";
   openModal({
-    title: "Restart?",
+    title: relaxed ? "New board?" : "Restart?",
     body,
     buttons: [
       { label: "Keep playing" },
-      { label: "Restart", primary: true, onClick: () => startLevel(1, true) },
+      { label: relaxed ? "New board" : "Restart", primary: true, onClick: () => startLevel(1, true) },
     ],
   });
 }
@@ -2608,6 +2845,9 @@ function clockNow() {
 }
 
 function clockShouldRun() {
+  if (state.mode === "relaxed") return false;
+  const start = document.getElementById("startScreen");
+  if (start && !start.hidden) return false;
   return Boolean(state.board) && !state.over && !state.pausedByUser && !state.pausedByHide && modalEl.hidden;
 }
 
@@ -2641,7 +2881,7 @@ function dropBlocked() {
 }
 
 function requestDrop() {
-  if (state.over || dropBusy) return;
+  if (state.mode === "relaxed" || state.over || dropBusy) return;
   if (dropBlocked()) {
     dropQueued = true;
     paintDropBar();
@@ -2681,13 +2921,30 @@ async function runDrop() {
   flushDrop();
 }
 
+function syncModeChrome() {
+  document.body.classList.toggle("relaxed", state.mode === "relaxed");
+  const restartBtn = document.getElementById("restart");
+  if (restartBtn) restartBtn.textContent = state.mode === "relaxed" ? "New board" : "Restart";
+  const copy = document.getElementById("pauseCopy");
+  if (copy) {
+    copy.textContent = state.mode === "relaxed"
+      ? "The board stays while you switch modes or take a break."
+      : "The next row waits until you resume.";
+  }
+  const title = document.querySelector("#pauseOverlay h2");
+  if (title) title.textContent = state.mode === "relaxed" ? "Menu" : "Paused";
+  document.getElementById("modeClassic")?.setAttribute("aria-pressed", state.mode === "classic" ? "true" : "false");
+  document.getElementById("modeRelaxed")?.setAttribute("aria-pressed", state.mode === "relaxed" ? "true" : "false");
+}
+
 function updatePauseUi() {
   const button = document.getElementById("pause");
   const overlay = document.getElementById("pauseOverlay");
   if (!button || !overlay) return;
-  button.textContent = state.pausedByUser ? "Resume" : "Pause";
+  button.textContent = state.pausedByUser ? "Resume" : (state.mode === "relaxed" ? "Menu" : "Pause");
   button.setAttribute("aria-pressed", state.pausedByUser ? "true" : "false");
   overlay.hidden = !state.pausedByUser;
+  syncModeChrome();
 }
 
 function togglePause() {
@@ -2714,7 +2971,7 @@ function tick() {
   requestAnimationFrame(tick);
   syncClock();
   paintDropBar();
-  if (dropBusy || state.over) return;
+  if (state.mode === "relaxed" || dropBusy || state.over) return;
   if (state.running && clockNow() >= state.nextDropAt) requestDrop();
 }
 
@@ -2726,6 +2983,10 @@ document.getElementById("foundPanel").addEventListener("click", (event) => {
   if (event.target.id === "foundPanel") toggleFound(false);
 });
 document.getElementById("restart").addEventListener("click", restart);
+document.getElementById("startClassic").addEventListener("click", () => beginMode("classic"));
+document.getElementById("startRelaxed").addEventListener("click", () => beginMode("relaxed"));
+document.getElementById("modeClassic").addEventListener("click", () => requestMode("classic"));
+document.getElementById("modeRelaxed").addEventListener("click", () => requestMode("relaxed"));
 document.getElementById("how").addEventListener("click", () => showHowTo(false));
 document.getElementById("sound").addEventListener("click", () => {
   state.muted = !state.muted;
@@ -2754,7 +3015,7 @@ document.addEventListener("visibilitychange", () => {
 
 const params = new URLSearchParams(location.search);
 if (params.get("seed")) state.rng = mulberry32(Number(params.get("seed")) || 1);
-state.high = Number(storageGet(HIGH_KEY) || 0) || 0;
+state.high = 0;
 state.muted = storageGet(MUTE_KEY) === "1";
 syncSoundButton();
 requestAnimationFrame(tick);
@@ -2773,12 +3034,60 @@ if (params.get("debug") === "1") {
   };
 }
 
+function showStart() {
+  state.board = null;
+  state.pausedByUser = false;
+  updatePauseUi();
+  syncClock();
+  document.getElementById("startScreen").hidden = false;
+}
+
+function beginMode(mode) {
+  state.mode = mode === "relaxed" ? "relaxed" : "classic";
+  loadHigh();
+  document.getElementById("startScreen").hidden = true;
+  state.pausedByUser = false;
+  syncModeChrome();
+  fit();
+  startLevel(1, true);
+}
+
+function requestMode(mode) {
+  if (mode === state.mode && state.board) {
+    state.pausedByUser = false;
+    updatePauseUi();
+    syncClock();
+    return;
+  }
+  const go = () => beginMode(mode);
+  state.pausedByUser = false;
+  updatePauseUi();
+  if (state.board && totalScore() > 0) {
+    const body = document.createElement("p");
+    body.textContent = "Switching modes deals a new board. The best score for this mode is already saved.";
+    openModal({
+      title: mode === "relaxed" ? "Play Relaxed?" : "Play Classic?",
+      body,
+      buttons: [
+        { label: "Stay" },
+        { label: "Switch", primary: true, onClick: go },
+      ],
+    });
+    return;
+  }
+  go();
+}
+
 function boot() {
   state.dict = new Set(LETTERFALL_WORD_TEXT.split("\n").filter(Boolean));
   fit();
-  startLevel(1, true);
   loaderEl.hidden = true;
-  if (storageGet(HOW_KEY) !== "1") showHowTo(true);
+  const requested = params.get("mode");
+  if (requested === "relaxed" || requested === "classic" || params.get("seed")) {
+    beginMode(requested === "relaxed" ? "relaxed" : "classic");
+  } else {
+    showStart();
+  }
 }
 
 try {
