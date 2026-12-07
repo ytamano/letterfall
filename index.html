@@ -46,7 +46,10 @@
 * { box-sizing: border-box; }
 
 html, body {
+  position: fixed;
+  inset: 0;
   margin: 0;
+  width: 100%;
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
@@ -69,18 +72,19 @@ body {
 button, input { font: inherit; color: inherit; }
 
 .app {
-  height: 100dvh;
+  height: 100%;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden;
 }
 
 header {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 8px 18px;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  padding: 12px 18px 8px;
+  gap: 6px 10px;
+  padding: 6px 10px 4px;
 }
 
 .brand {
@@ -93,9 +97,10 @@ header {
 .brand h1 {
   margin: 0;
   font-family: Fredoka, "Trebuchet MS", sans-serif;
-  font-size: 1.7rem;
+  font-size: 1.25rem;
   font-weight: 700;
   letter-spacing: 0.01em;
+  line-height: 1;
 }
 
 .brand p {
@@ -106,29 +111,40 @@ header {
 }
 
 .mark {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
   display: grid;
   place-items: center;
   background: linear-gradient(180deg, #fff8ec, #ffd9a0);
-  box-shadow: 0 5px 0 #e2a85a, 0 10px 16px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 0 #e2a85a, 0 8px 12px rgba(0, 0, 0, 0.25);
   color: #2a1848;
   font-family: Fredoka, sans-serif;
-  font-size: 26px;
+  font-size: 20px;
 }
 
 .stats {
   display: flex;
   justify-content: flex-end;
+  flex: 1;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hud-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.hud-actions button {
+  padding: 7px 12px;
 }
 
 .stat {
-  min-width: 72px;
-  padding: 6px 10px 7px;
-  border-radius: 14px;
+  min-width: 64px;
+  padding: 3px 8px 4px;
+  border-radius: 12px;
   background: rgba(6, 16, 28, 0.38);
   border: 1px solid rgba(255, 255, 255, 0.08);
   text-align: center;
@@ -146,7 +162,7 @@ header {
 .stat b {
   display: block;
   font-family: Fredoka, sans-serif;
-  font-size: 1.35rem;
+  font-size: 1.15rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
@@ -184,23 +200,76 @@ header {
 
 .play {
   min-height: 0;
+  min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .stage {
   min-height: 0;
+  min-width: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  padding: 4px 12px 12px;
+  padding: 0 8px 8px;
 }
 
 .preview-row {
   display: grid;
   justify-items: center;
   align-items: center;
-  height: 64px;
+  height: 42px;
   position: relative;
+}
+
+#boardColumn {
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.drop-bar {
+  position: relative;
+  height: 18px;
+  width: 100%;
+  margin: 0 0 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.32);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+#dropFill {
+  height: 100%;
+  width: 100%;
+  transform: scaleX(1);
+  transform-origin: left center;
+  background: linear-gradient(90deg, #1aa89a, #7dffa8 62%, #ffe08a);
+  will-change: transform;
+}
+
+.drop-bar.urgent #dropFill {
+  background: linear-gradient(90deg, #ffb703, #ff5d4a);
+}
+
+.drop-bar.due #dropFill {
+  background: #ff5d4a;
+}
+
+#dropLabel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
 }
 
 .combo {
@@ -267,15 +336,18 @@ header {
 
 #boardWrap {
   min-height: 0;
+  min-width: 0;
+  width: 100%;
+  flex: 0 0 auto;
   display: grid;
   place-items: center;
-  padding: 6px;
 }
 
 #frame {
+  --frame-pad: 12px;
   position: relative;
-  padding: 14px;
-  padding-top: calc(var(--tile) + 18px);
+  padding: var(--frame-pad);
+  padding-top: calc(var(--tile) + var(--gap));
   border-radius: 28px;
   overflow: hidden;
   background: linear-gradient(180deg, rgba(28, 62, 90, 0.95), rgba(14, 32, 52, 0.95));
@@ -527,15 +599,15 @@ header {
 .controls {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   justify-content: center;
-  padding-top: 10px;
+  padding-top: 6px;
 }
 
 button {
   border: 0;
   border-radius: 999px;
-  padding: 10px 14px;
+  padding: 8px 12px;
   background: #16324a;
   color: white;
   font-weight: 800;
@@ -573,13 +645,28 @@ button:focus-visible {
 
 #shuffle:active:not(:disabled) { box-shadow: 0 2px 0 #b07d00; }
 
-aside {
+#foundPanel {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(6, 12, 20, 0.5);
+}
+
+#foundPanel[hidden] { display: none !important; }
+
+.found-card {
+  width: min(340px, 100%);
+  height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 8px 16px 14px;
-  background: rgba(6, 14, 24, 0.35);
-  border-left: 1px solid rgba(255, 255, 255, 0.06);
+  padding: calc(12px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));
+  background: rgba(8, 18, 30, 0.96);
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: -18px 0 40px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
 }
 
 .last {
@@ -630,8 +717,19 @@ body.simple .stat:has(#level),
 body.simple .stat:has(#moves),
 body.simple #shuffle,
 body.simple .bar,
-body.simple .combo {
+body.simple .combo,
+body.simple #levelName {
   display: none !important;
+}
+
+.pause-card .primary {
+  background: linear-gradient(180deg, #ffe08a, #ffb703);
+  color: #3a2500;
+  box-shadow: 0 4px 0 #b07d00;
+}
+
+.pause-card {
+  text-align: left;
 }
 
 .last em {
@@ -641,7 +739,7 @@ body.simple .combo {
   font-variant-numeric: tabular-nums;
 }
 
-aside h2 {
+.found-card h2 {
   margin: 12px 0 6px;
   font-size: 13px;
   letter-spacing: 0.1em;
@@ -813,8 +911,15 @@ aside h2 {
   100% { opacity: 0; }
 }
 
+@media (max-width: 640px) {
+  .brand h1 { display: none; }
+  .stage { padding: 0 4px 6px; }
+  #frame { --frame-pad: 8px; }
+  .stat { min-width: 58px; padding: 2px 7px 3px; }
+  .hud-actions button { padding: 7px 10px; }
+}
+
 @media (max-width: 860px) {
-  .preview-row { height: auto; min-height: 84px; padding-bottom: 30px; }
   .toast {
     right: auto;
     left: 50%;
@@ -822,30 +927,18 @@ aside h2 {
     bottom: 0;
     transform: translateX(-50%);
   }
+  .combo { position: static; transform: none; }
 }
 
-@media (max-width: 860px) {
-  header { grid-template-columns: 1fr; padding: 10px 12px 6px; }
-  .stats { justify-content: space-between; }
-  .stat { flex: 1; min-width: 0; }
-  .play { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
-  aside {
-    max-height: 26dvh;
-    border-left: 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-  }
-  .brand h1 { font-size: 1.4rem; }
-  .combo { position: static; transform: none; margin-bottom: 4px; }
-  .preview-row { min-height: 56px; }
-}
-
-@media (max-width: 860px) and (max-height: 700px) {
-  aside { max-height: 20dvh; }
-  .mark { display: none; }
+@media (max-height: 700px) {
+  .preview-row { height: 36px; }
+  .drop-bar { height: 14px; }
+  header { padding-top: 4px; padding-bottom: 2px; }
+  .controls { padding-top: 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tile, .tile.falling, .tile.dropping, #barFill, .face { transition: none; }
+  .tile, .tile.falling, .tile.dropping, #barFill, #dropFill, .face { transition: none; }
   .spark, .floater, .chip, .tile.breaking .face, .tile.spin .face, .tile.clearing .face { animation: none; }
 }
 
@@ -867,6 +960,10 @@ aside h2 {
         <div class="stat"><span>Moves</span><b id="moves">18</b></div>
         <div class="stat"><span>Best</span><b id="best">0</b></div>
       </div>
+      <div class="hud-actions">
+        <button id="wordsToggle" type="button" aria-expanded="false" aria-controls="foundPanel">Found</button>
+        <button id="pause" type="button" aria-pressed="false">Pause</button>
+      </div>
       <div class="bar" id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="300" aria-valuenow="0">
         <div id="barFill"></div>
         <span id="barLabel">0 / 300</span>
@@ -882,14 +979,20 @@ aside h2 {
           </div>
           <div id="toast" class="toast" role="status"></div>
         </div>
-        <div id="boardWrap">
-          <div id="frame">
-            <div id="board">
-              <svg id="pathSvg" class="path-svg" aria-hidden="true">
-                <polyline id="pathGlow"></polyline>
-                <polyline id="pathLine"></polyline>
-              </svg>
-              <div id="tiles"></div>
+        <div id="boardColumn">
+          <div id="dropBar" class="drop-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Time until the next row drops">
+            <div id="dropFill"></div>
+            <span id="dropLabel">11s</span>
+          </div>
+          <div id="boardWrap">
+            <div id="frame">
+              <div id="board">
+                <svg id="pathSvg" class="path-svg" aria-hidden="true">
+                  <polyline id="pathGlow"></polyline>
+                  <polyline id="pathLine"></polyline>
+                </svg>
+                <div id="tiles"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -900,17 +1003,27 @@ aside h2 {
           <button id="restart" type="button">Restart</button>
         </div>
       </section>
+    </div>
+  </div>
 
-      <aside>
-        <div class="last">
-          <span>Last word</span>
-          <strong id="lastWord">—</strong>
-          <em id="lastScore"></em>
-        </div>
-        <div class="available"><span>On the board</span><strong id="available">–</strong></div>
-        <h2>Found</h2>
-        <ol id="found"></ol>
-      </aside>
+  <aside id="foundPanel" hidden>
+    <div class="found-card" role="dialog" aria-labelledby="foundHeading">
+      <div class="last">
+        <span>Last word</span>
+        <strong id="lastWord">—</strong>
+        <em id="lastScore"></em>
+      </div>
+      <div class="available"><span>On the board</span><strong id="available">–</strong></div>
+      <h2 id="foundHeading">Found</h2>
+      <ol id="found"></ol>
+    </div>
+  </aside>
+
+  <div id="pauseOverlay" class="modal-back" hidden>
+    <div class="modal pause-card">
+      <h2>Paused</h2>
+      <p>The next row waits until you resume.</p>
+      <button id="resume" type="button" class="primary">Resume</button>
     </div>
   </div>
 
@@ -948,6 +1061,26 @@ const MOVE_BONUS = 35;
 // some of four letters or more. The check is capped so it stays cheap.
 const MIN_FINDABLE_WORDS = 70;
 const MIN_LONG_WORDS = 20;
+
+// Timed rows. Tweak these three numbers to retune the pace.
+// The gap between rows eases on a cosine from startMs down to minMs
+// across rampMs of active play, then stays at minMs.
+// Defaults: 11.0s, 9.8s, 7.0s, 4.2s, 3.0s at 0, 1, 2, 3, and 4 minutes.
+const DROP_PACE = {
+  startMs: 11_000,
+  minMs: 3_000,
+  rampMs: 4 * 60 * 1000,
+};
+
+function dropIntervalMs(elapsedMs, pace = DROP_PACE) {
+  const start = pace.startMs;
+  const min = pace.minMs;
+  const ramp = pace.rampMs;
+  if (!(ramp > 0)) return min;
+  const t = Math.min(1, Math.max(0, elapsedMs / ramp));
+  const ease = (1 + Math.cos(Math.PI * t)) / 2;
+  return Math.round(min + (start - min) * ease);
+}
 
 const SCRABBLE = {
   A: 1, B: 3, C: 3, D: 2, E: 1, F: 4, G: 2, H: 4, I: 1, J: 8, K: 5, L: 1, M: 3,
@@ -1026,8 +1159,8 @@ function rollKind(rng, level) {
 }
 
 function countsAsMove(status) {
-  // A real word and a rejected 3+ letter word both advance the well.
-  // A slip shorter than 3 letters does not.
+  // Dormant specials bookkeeping. The live game drops rows on a timer,
+  // not when a word is submitted.
   return status === "ok" || status === "invalid";
 }
 
@@ -1583,7 +1716,7 @@ if (!SPECIALS) document.body.classList.add("simple");
 
 const HIGH_KEY = "letterfall.highScore";
 const MUTE_KEY = "letterfall.muted";
-const HOW_KEY = "letterfall.howToSeen";
+const HOW_KEY = "letterfall.howToSeen.v2";
 
 const CLEAR_HOLD_MS = 90;
 const CLEAR_MS = 280;
@@ -1594,7 +1727,7 @@ const DROP_STAGGER_MS = 32;
 const boardEl = document.getElementById("board");
 const tilesEl = document.getElementById("tiles");
 const frameEl = document.getElementById("frame");
-const wrapEl = document.getElementById("boardWrap");
+const columnEl = document.getElementById("boardColumn");
 const previewEl = document.getElementById("preview");
 const pathGlow = document.getElementById("pathGlow");
 const pathLine = document.getElementById("pathLine");
@@ -1616,7 +1749,18 @@ const state = {
   nextSerial: 1,
   rng: Math.random,
   muted: false,
+  clockMs: 0,
+  clockStamp: 0,
+  running: false,
+  pausedByUser: false,
+  pausedByHide: false,
+  over: false,
+  dropSpan: dropIntervalMs(0),
+  nextDropAt: dropIntervalMs(0),
 };
+
+let dropQueued = false;
+let dropBusy = false;
 
 let path = [];
 let dragging = false;
@@ -1659,19 +1803,26 @@ function metrics() {
 }
 
 function fit() {
-  const width = wrapEl.clientWidth - 36;
-  const height = wrapEl.clientHeight - 36;
+  const dropBar = document.getElementById("dropBar");
+  const side = parseFloat(getComputedStyle(frameEl).paddingLeft) || 12;
+  const bottom = parseFloat(getComputedStyle(frameEl).paddingBottom) || side;
+  const barStyle = dropBar ? getComputedStyle(dropBar) : null;
+  const barH = dropBar
+    ? dropBar.offsetHeight + parseFloat(barStyle.marginTop) + parseFloat(barStyle.marginBottom)
+    : 0;
+  const width = columnEl.clientWidth;
+  const height = columnEl.clientHeight - barH;
   if (width < 40 || height < 40) return;
-  const gap = width < 520 ? 6 : 8;
-  const tile = Math.max(26, Math.min(96, Math.floor(Math.min(
-    (width - gap * (COLS - 1)) / COLS,
-    (height - 36 - gap * (ROWS - 1)) / (ROWS + 1),
-  ))));
+  const gap = width < 700 ? 6 : 8;
+  const tileW = (width - side * 2 - gap * (COLS - 1)) / COLS;
+  const tileH = (height - bottom - gap * ROWS) / (ROWS + 1);
+  const tile = Math.max(34, Math.min(160, Math.floor(Math.min(tileW, tileH))));
   const stride = tile + gap;
   document.documentElement.style.setProperty("--tile", `${tile}px`);
   document.documentElement.style.setProperty("--gap", `${gap}px`);
   boardEl.style.width = `${COLS * tile + (COLS - 1) * gap}px`;
   boardEl.style.height = `${ROWS * tile + (ROWS - 1) * gap}px`;
+  if (dropBar) dropBar.style.width = `${frameEl.offsetWidth}px`;
   const changed = stride !== lastStride;
   lastStride = stride;
   if (changed && state.board) reposition(true);
@@ -1768,7 +1919,8 @@ function drawBoard(fromAbove) {
 function updateHud() {
   const cfg = levelConfig(state.level);
   document.getElementById("level").textContent = String(state.level);
-  document.getElementById("levelName").textContent = SPECIALS ? cfg.name : "Don't fill the top";
+  const levelName = document.getElementById("levelName");
+  if (levelName) levelName.textContent = SPECIALS ? cfg.name : "Don't fill the top";
   document.getElementById("score").textContent = String(totalScore());
   document.getElementById("moves").textContent = String(state.moves);
   document.getElementById("best").textContent = String(state.high);
@@ -1793,7 +1945,9 @@ function updateHud() {
   } else {
     comboEl.hidden = true;
   }
-  document.getElementById("shuffle").disabled = state.locked || state.moves <= 0 || !modalEl.hidden;
+  document.getElementById("shuffle").disabled = state.locked || state.pausedByUser || state.over || state.moves <= 0 || !modalEl.hidden;
+  const wordsBtn = document.getElementById("wordsToggle");
+  if (wordsBtn) wordsBtn.textContent = state.found.length ? `Found ${state.found.length}` : "Found";
   const list = document.getElementById("found");
   list.replaceChildren();
   for (const entry of state.found) {
@@ -1881,7 +2035,8 @@ function renderPath(mood) {
   if (!tiles.length) {
     const hint = document.createElement("span");
     hint.className = "placeholder";
-    hint.textContent = "Swipe adjacent letters";
+    const last = state.found[0];
+    hint.textContent = last ? `Last: ${last.word}  +${last.score}` : "Swipe adjacent letters";
     previewEl.append(hint);
   } else {
     const word = spell(tiles);
@@ -1943,7 +2098,7 @@ function extendPath(cell) {
 }
 
 function inputBlocked() {
-  return state.locked || !modalEl.hidden || !state.board;
+  return state.locked || state.pausedByUser || state.over || !modalEl.hidden || !state.board;
 }
 
 function onDown(event) {
@@ -1988,6 +2143,7 @@ function onCancel() {
   if (!dragging) return;
   dragging = false;
   clearPath();
+  flushDrop();
 }
 
 function wait(ms) {
@@ -2115,6 +2271,7 @@ async function finishPath() {
   const gestureAtRelease = gesture;
   if (!taken.length) {
     clearPath();
+    flushDrop();
     return;
   }
   const outcome = applyWord(
@@ -2128,6 +2285,7 @@ async function finishPath() {
   );
   if (outcome.status === "empty" || outcome.status === "badpath") {
     clearPath();
+    flushDrop();
     return;
   }
   if (outcome.status === "short") {
@@ -2141,6 +2299,7 @@ async function finishPath() {
     if (gesture === gestureAtRelease) clearPath();
     state.locked = false;
     updateHud();
+    flushDrop();
     return;
   }
   if (outcome.status === "invalid") {
@@ -2155,15 +2314,10 @@ async function finishPath() {
     updateHud();
     await wait(320);
     if (gesture === gestureAtRelease) clearPath();
-    if (countsAsMove(outcome.status)) state.board = dropRow(state.board, state.rng, nextId, state.dict);
-    try {
-      await playClear(state.board, []);
-    } finally {
-      state.locked = false;
-      updateHud();
-    }
-    if (topIsFull(state.board)) gameOver();
-    else if (SPECIALS && state.moves <= 0) gameOver();
+    state.locked = false;
+    updateHud();
+    if (SPECIALS && state.moves <= 0) gameOver();
+    else flushDrop();
     return;
   }
 
@@ -2180,9 +2334,7 @@ async function finishPath() {
   floatScore(`+${outcome.score}`, taken[0].c, taken[0].r);
   if (outcome.removed.some((tile) => tile.kind === "bomb")) playBomb();
   else playClearSound(outcome.word.length);
-  state.board = countsAsMove(outcome.status)
-    ? dropRow(outcome.board, state.rng, nextId, state.dict)
-    : outcome.board;
+  state.board = outcome.board;
   try {
     await playClear(state.board, outcome.removed);
   } finally {
@@ -2192,6 +2344,7 @@ async function finishPath() {
   if (topIsFull(state.board)) gameOver();
   else if (SPECIALS && state.levelScore >= levelConfig(state.level).target) levelComplete();
   else if (SPECIALS && state.moves <= 0) gameOver();
+  else flushDrop();
 }
 
 function shuffle() {
@@ -2226,11 +2379,23 @@ function startLevel(level, fresh) {
   state.found = [];
   state.moves = levelConfig(level).moves;
   state.locked = false;
+  state.over = false;
+  state.pausedByUser = false;
+  dropQueued = false;
+  dropBusy = false;
+  state.clockMs = 0;
+  state.clockStamp = performance.now();
+  state.running = false;
+  state.dropSpan = dropIntervalMs(0);
+  state.nextDropAt = state.dropSpan;
   state.board = dealBoard(state.rng, level, nextId, state.dict);
   renderLast("", 0);
   clearPath();
   drawBoard(true);
   noteHighScore();
+  syncClock();
+  updatePauseUi();
+  paintDropBar();
   updateHud();
 }
 
@@ -2248,12 +2413,15 @@ function openModal({ title, body, buttons }) {
     if (spec.primary) button.className = "primary";
     button.addEventListener("click", () => {
       modalEl.hidden = true;
+      syncClock();
       updateHud();
       spec.onClick?.();
+      flushDrop();
     });
     actions.append(button);
   }
   modalEl.hidden = false;
+  syncClock();
   updateHud();
   actions.querySelector(".primary")?.focus();
 }
@@ -2263,9 +2431,10 @@ function howToBody() {
   wrap.innerHTML = `
     <ul class="rules">
       <li>Drag through neighboring letters, diagonals included. A tile can be used once. Drag back onto the previous tile to undo.</li>
-      <li>Release on a real word of 3 or more letters. Those tiles shatter and the stack drops.</li>
-      <li>Every word you submit, even one that is not real, drops a new row from the top. A shorter slip does not.</li>
-      <li>The well is 8 rows tall and starts half full. When the top row fills up, the game ends.</li>
+      <li>Release on a real word of 3 or more letters. Those tiles shatter, then the tiles above fall into the gaps.</li>
+      <li>A new row drops on a timer. The bar above the board drains until it falls. The gap starts at 11 seconds and tightens to 3 seconds over 4 minutes.</li>
+      <li>Submitting a word does not drop a row. If a row comes due while you are still swiping, it waits until you let go.</li>
+      <li>Pause freezes the timer. Leaving the page pauses too. When the top row fills up, the game ends.</li>
     </ul>
     <p>Letters follow English frequency, and Qu is one tile. Longer words score much more. Your best score stays on this device.</p>
   `;
@@ -2327,6 +2496,11 @@ function levelComplete() {
 }
 
 function gameOver() {
+  state.over = true;
+  state.pausedByUser = false;
+  dropQueued = false;
+  syncClock();
+  updatePauseUi();
   const cfg = levelConfig(state.level);
   const total = noteHighScore();
   playBad();
@@ -2428,7 +2602,129 @@ function syncSoundButton() {
   button.setAttribute("aria-pressed", state.muted ? "false" : "true");
 }
 
+function clockNow() {
+  if (!state.running) return state.clockMs;
+  return state.clockMs + (performance.now() - state.clockStamp);
+}
+
+function clockShouldRun() {
+  return Boolean(state.board) && !state.over && !state.pausedByUser && !state.pausedByHide && modalEl.hidden;
+}
+
+function syncClock() {
+  const on = clockShouldRun();
+  if (on === state.running) return;
+  if (on) state.clockStamp = performance.now();
+  else state.clockMs = clockNow();
+  state.running = on;
+}
+
+function paintDropBar() {
+  const span = Math.max(1, state.dropSpan || dropIntervalMs(0));
+  const remain = Math.max(0, state.nextDropAt - clockNow());
+  const ratio = Math.max(0, Math.min(1, remain / span));
+  const fill = document.getElementById("dropFill");
+  const bar = document.getElementById("dropBar");
+  if (!fill || !bar) return;
+  fill.style.transform = `scaleX(${ratio})`;
+  const secs = remain / 1000;
+  const label = dropQueued && remain <= 0 ? "Now" : (secs >= 10 ? `${Math.ceil(secs)}s` : `${secs.toFixed(1)}s`);
+  document.getElementById("dropLabel").textContent = label;
+  bar.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
+  bar.setAttribute("aria-valuetext", remain <= 0 ? "Next row is ready" : `${label} seconds until the next row`);
+  bar.classList.toggle("urgent", ratio > 0 && ratio < 0.28);
+  bar.classList.toggle("due", remain <= 0);
+}
+
+function dropBlocked() {
+  return dragging || state.locked || dropBusy || state.pausedByUser || state.over || !modalEl.hidden || !state.board;
+}
+
+function requestDrop() {
+  if (state.over || dropBusy) return;
+  if (dropBlocked()) {
+    dropQueued = true;
+    paintDropBar();
+    return;
+  }
+  void runDrop();
+}
+
+function flushDrop() {
+  if (!dropQueued || dropBlocked()) return;
+  dropQueued = false;
+  void runDrop();
+}
+
+async function runDrop() {
+  if (dropBusy || state.over || !state.board) return;
+  dropBusy = true;
+  dropQueued = false;
+  state.locked = true;
+  updateHud();
+  state.board = dropRow(state.board, state.rng, nextId, state.dict);
+  try {
+    await playClear(state.board, []);
+  } finally {
+    const elapsed = clockNow();
+    state.dropSpan = dropIntervalMs(elapsed);
+    state.nextDropAt = elapsed + state.dropSpan;
+    dropBusy = false;
+    state.locked = false;
+    updateHud();
+    paintDropBar();
+  }
+  if (topIsFull(state.board)) {
+    gameOver();
+    return;
+  }
+  flushDrop();
+}
+
+function updatePauseUi() {
+  const button = document.getElementById("pause");
+  const overlay = document.getElementById("pauseOverlay");
+  if (!button || !overlay) return;
+  button.textContent = state.pausedByUser ? "Resume" : "Pause";
+  button.setAttribute("aria-pressed", state.pausedByUser ? "true" : "false");
+  overlay.hidden = !state.pausedByUser;
+}
+
+function togglePause() {
+  if (state.over || !modalEl.hidden || !state.board) return;
+  state.pausedByUser = !state.pausedByUser;
+  if (state.pausedByUser && dragging) {
+    dragging = false;
+    clearPath();
+  }
+  syncClock();
+  updatePauseUi();
+  paintDropBar();
+  if (!state.pausedByUser) flushDrop();
+}
+
+function toggleFound(force) {
+  const panel = document.getElementById("foundPanel");
+  const open = typeof force === "boolean" ? force : panel.hidden;
+  panel.hidden = !open;
+  document.getElementById("wordsToggle").setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+function tick() {
+  requestAnimationFrame(tick);
+  syncClock();
+  paintDropBar();
+  if (dropBusy || state.over) return;
+  if (state.running && clockNow() >= state.nextDropAt) requestDrop();
+}
+
 document.getElementById("shuffle").addEventListener("click", shuffle);
+document.getElementById("pause").addEventListener("click", togglePause);
+document.getElementById("resume").addEventListener("click", togglePause);
+document.getElementById("wordsToggle").addEventListener("click", () => toggleFound());
+document.getElementById("foundPanel").addEventListener("click", (event) => {
+  if (event.target.id === "foundPanel") toggleFound(false);
+});
 document.getElementById("restart").addEventListener("click", restart);
 document.getElementById("how").addEventListener("click", () => showHowTo(false));
 document.getElementById("sound").addEventListener("click", () => {
@@ -2448,13 +2744,34 @@ boardEl.addEventListener("touchmove", (event) => {
 }, { passive: false });
 
 window.addEventListener("resize", fit);
-new ResizeObserver(() => fit()).observe(wrapEl);
+new ResizeObserver(() => fit()).observe(columnEl);
+document.addEventListener("visibilitychange", () => {
+  state.pausedByHide = document.hidden;
+  syncClock();
+  paintDropBar();
+  if (!document.hidden) flushDrop();
+});
 
 const params = new URLSearchParams(location.search);
 if (params.get("seed")) state.rng = mulberry32(Number(params.get("seed")) || 1);
 state.high = Number(storageGet(HIGH_KEY) || 0) || 0;
 state.muted = storageGet(MUTE_KEY) === "1";
 syncSoundButton();
+requestAnimationFrame(tick);
+
+if (params.get("debug") === "1") {
+  window.__letterfall = {
+    advance(ms) {
+      state.clockMs += ms;
+      if (state.running) state.clockStamp = performance.now();
+    },
+    now: () => clockNow(),
+    queued: () => dropQueued,
+    busy: () => dropBusy,
+    over: () => state.over,
+    paused: () => state.pausedByUser,
+  };
+}
 
 function boot() {
   state.dict = new Set(LETTERFALL_WORD_TEXT.split("\n").filter(Boolean));
