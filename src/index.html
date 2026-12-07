@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1c2f">
+  <meta name="description" content="Letterfall — swipe letters to spell words and smash the tiles.">
+  <title>Letterfall</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%2316334a'/%3E%3Crect x='10' y='12' width='18' height='18' rx='4' fill='%23fff4df'/%3E%3Crect x='34' y='12' width='18' height='18' rx='4' fill='%23b6f3ea'/%3E%3Crect x='22' y='34' width='18' height='18' rx='4' fill='%23ffb703'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <span class="mark" aria-hidden="true"><span>A</span></span>
+        <div>
+          <h1>Letterfall</h1>
+          <p id="levelName">Don't fill the top</p>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span>Level</span><b id="level">1</b></div>
+        <div class="stat"><span>Score</span><b id="score">0</b></div>
+        <div class="stat"><span>Moves</span><b id="moves">18</b></div>
+        <div class="stat"><span>Best</span><b id="best">0</b></div>
+      </div>
+      <div class="hud-actions">
+        <button id="wordsToggle" type="button" aria-expanded="false" aria-controls="foundPanel">Found</button>
+        <button id="pause" type="button" aria-pressed="false">Pause</button>
+      </div>
+      <div class="bar" id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="300" aria-valuenow="0">
+        <div id="barFill"></div>
+        <span id="barLabel">0 / 300</span>
+      </div>
+    </header>
+
+    <div class="play">
+      <section class="stage">
+        <div class="preview-row">
+          <div id="combo" class="combo" hidden>Combo</div>
+          <div id="preview" class="preview" aria-live="polite">
+            <span class="placeholder">Swipe adjacent letters</span>
+          </div>
+          <div id="toast" class="toast" role="status"></div>
+        </div>
+        <div id="boardColumn">
+          <div id="dropBar" class="drop-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-label="Time until the next row drops">
+            <div id="dropFill"></div>
+            <span id="dropLabel">11s</span>
+          </div>
+          <div id="boardWrap">
+            <div id="frame">
+              <div id="board">
+                <svg id="pathSvg" class="path-svg" aria-hidden="true">
+                  <polyline id="pathGlow"></polyline>
+                  <polyline id="pathLine"></polyline>
+                </svg>
+                <div id="tiles"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="controls">
+          <button id="shuffle" type="button">Shuffle <small>−80 · 1 move</small></button>
+          <button id="how" type="button">How to play</button>
+          <button id="sound" type="button" aria-pressed="true">Sound on</button>
+          <button id="restart" type="button">Restart</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <aside id="foundPanel" hidden>
+    <div class="found-card" role="dialog" aria-labelledby="foundHeading">
+      <div class="last">
+        <span>Last word</span>
+        <strong id="lastWord">—</strong>
+        <em id="lastScore"></em>
+      </div>
+      <div class="available"><span>On the board</span><strong id="available">–</strong></div>
+      <h2 id="foundHeading">Found</h2>
+      <ol id="found"></ol>
+    </div>
+  </aside>
+
+  <div id="pauseOverlay" class="modal-back" hidden>
+    <div class="modal pause-card">
+      <h2>Paused</h2>
+      <p>The next row waits until you resume.</p>
+      <button id="resume" type="button" class="primary">Resume</button>
+    </div>
+  </div>
+
+  <div id="loader" class="modal-back">
+    <div class="modal">
+      <h2>Letterfall</h2>
+      <p>Opening the dictionary…</p>
+    </div>
+  </div>
+
+  <div id="modal" class="modal-back" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <h2 id="modalTitle"></h2>
+      <div id="modalBody"></div>
+      <div id="modalActions"></div>
+    </div>
+  </div>
+
+  <noscript>
+    <p class="noscript">Letterfall needs JavaScript. It still runs entirely in your browser, with no account and no server.</p>
+  </noscript>
+  <script type="module" src="js/ui.js"></script>
+</body>
+</html>
